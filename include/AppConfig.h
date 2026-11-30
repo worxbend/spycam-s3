@@ -185,12 +185,13 @@ constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 // while opening the TCP connection to SERVER_HOST:SERVER_PORT.
 constexpr uint32_t TCP_CONNECT_TIMEOUT_MS = 8000;
 
-// Possible values: milliseconds from 0 upward. This caps how long one frame
-// send may block before the sender treats it as failed and reconnects. Use
-// whole seconds (multiples of 1000). TcpFrameSender passes SEND_TIMEOUT_MS /
-// 1000 to WiFiClient::setTimeout(), which takes SECONDS on Arduino-ESP32 core
-// 2.x (see WiFiClient.cpp:325), so sub-second values would round down to a zero
-// socket timeout.
+// Possible values: milliseconds from 0 upward, in whole seconds (multiples of
+// 1000). sendAll checks millis() around each non-blocking send and treats a
+// frame as failed when this deadline passes. WiFiClient::setTimeout() takes
+// seconds on Arduino-ESP32 core 2.x and is not this deadline; do not delete
+// the millis() test because that call exists. TcpFrameSender applies
+// setNoDelay(true) and setTimeout(SEND_TIMEOUT_MS / 1000) only after connect()
+// returns true. connect() still receives TCP_CONNECT_TIMEOUT_MS, not this value.
 constexpr uint32_t SEND_TIMEOUT_MS = 10000;
 
 static_assert(SEND_TIMEOUT_MS >= 1000 && SEND_TIMEOUT_MS % 1000 == 0,

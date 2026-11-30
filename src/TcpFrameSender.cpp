@@ -5,6 +5,9 @@
 #include "AppConfig.h"
 #include "SerialLog.h"
 
+#include <errno.h>
+#include <lwip/sockets.h>
+
 namespace {
 constexpr size_t kSendChunkSize = 4096;
 }
@@ -26,8 +29,6 @@ void TcpFrameSender::begin()
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.persistent(false);
-  client_.setNoDelay(true);
-  client_.setTimeout(app_config::SEND_TIMEOUT_MS / 1000);
   statusLog_ = timing::IntervalTimer(app_config::STATUS_LOG_INTERVAL_MS, millis());
 }
 
@@ -152,6 +153,11 @@ bool TcpFrameSender::ensureTcpConnected()
     return false;
   }
 
+  // setsockopt needs the descriptor connect() just created. A failed option
+  // must not drop the link: sendAll still stops on SEND_TIMEOUT_MS.
+  client_.setNoDelay(true);
+  client_.setTimeout(app_config::SEND_TIMEOUT_MS / 1000);
+
   serial_log::info("TCP connected");
   resetBackoff();
   return true;
@@ -174,13 +180,21 @@ bool TcpFrameSender::sendAll(const uint8_t *data, size_t len)
 
     const size_t remaining = len - sent;
     const size_t chunkLen = remaining > kSendChunkSize ? kSendChunkSize : remaining;
-    const size_t written = client_.write(data + sent, chunkLen);
-    if (written == 0) {
-      vTaskDelay(pdMS_TO_TICKS(5));
+    // WiFiClient::write resets its retry count on every accepted byte, so a
+    // peer that keeps reading can hold that call, and this frame, past the
+    // deadline above. One non-blocking send returns to that test.
+    const ssize_t written = send(client_.fd(), data + sent, chunkLen, MSG_DONTWAIT);
+    if (written > 0) {
+      sent += static_cast<size_t>(written);
       continue;
     }
 
-    sent += written;
+    const int sendError = errno;
+    if (written < 0 && sendError != EAGAIN && sendError != EWOULDBLOCK) {
+      return false;
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(5));
   }
 
   return true;
