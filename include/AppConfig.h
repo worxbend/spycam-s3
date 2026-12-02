@@ -186,8 +186,9 @@ constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr uint32_t TCP_CONNECT_TIMEOUT_MS = 8000;
 
 // Possible values: milliseconds from 0 upward, in whole seconds (multiples of
-// 1000). sendAll checks millis() around each non-blocking send and treats a
-// frame as failed when this deadline passes. WiFiClient::setTimeout() takes
+// 1000). sendAll checks millis() around each non-blocking send. The header,
+// the camera id, and the payload share one start, so this deadline covers the
+// whole frame. WiFiClient::setTimeout() takes
 // seconds on Arduino-ESP32 core 2.x and is not this deadline; do not delete
 // the millis() test because that call exists. TcpFrameSender applies
 // setNoDelay(true) and setTimeout(SEND_TIMEOUT_MS / 1000) only after connect()

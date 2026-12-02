@@ -26,7 +26,7 @@ public:
 private:
   bool ensureWifiConnected();
   bool ensureTcpConnected();
-  bool sendAll(const uint8_t *data, size_t len);
+  bool sendAll(const uint8_t *data, size_t len, uint32_t startedAt);
   void waitBackoff();
   void resetBackoff();
 

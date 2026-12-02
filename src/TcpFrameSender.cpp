@@ -62,10 +62,12 @@ bool TcpFrameSender::sendFrame(const CameraFrame &frame)
   uint8_t cameraId[frame_protocol::CAMERA_ID_SIZE];
   frame_protocol::buildCameraId(cameraId, app_config::CAMERA_ID);
 
+  // One clock for every write in this frame. A fresh SEND_TIMEOUT_MS per
+  // write would let a stalled peer hold the CameraFrame for three deadlines.
   const uint32_t startedAt = millis();
-  const bool sent = sendAll(header, sizeof(header)) &&
-                    sendAll(cameraId, sizeof(cameraId)) &&
-                    sendAll(payload, payloadLen);
+  const bool sent = sendAll(header, sizeof(header), startedAt) &&
+                    sendAll(cameraId, sizeof(cameraId), startedAt) &&
+                    sendAll(payload, payloadLen, startedAt);
   const uint32_t elapsed = millis() - startedAt;
 
   if (!sent) {
@@ -163,10 +165,9 @@ bool TcpFrameSender::ensureTcpConnected()
   return true;
 }
 
-bool TcpFrameSender::sendAll(const uint8_t *data, size_t len)
+bool TcpFrameSender::sendAll(const uint8_t *data, size_t len, uint32_t startedAt)
 {
   size_t sent = 0;
-  const uint32_t startedAt = millis();
 
   while (sent < len) {
     if (!client_.connected()) {
